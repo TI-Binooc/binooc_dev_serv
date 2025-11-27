@@ -1,0 +1,77 @@
+version: '3.5'
+services:
+
+  # MySQL 8.0 Service
+  mysql_service:
+    image: mysql:8.0
+    platform: linux/amd64
+    container_name: ${MYSQL_CONTAINER_NAME}
+    restart: unless-stopped
+    tty: true
+    ports:
+      - "${MYSQL_PORT}:3306"
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE_NAME}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      SERVICE_TAGS: dev
+      SERVICE_NAME: "${MYSQL_CONTAINER_NAME}_mysql_service"
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./mysql/my.cnf:/etc/mysql/my.cnf
+    networks:
+      - default
+
+  #PHP Service
+  php_service:
+    build:
+      context: ${PHP_WEBAPP_DIR}
+      dockerfile: Dockerfile
+    platform: linux/amd64
+    container_name: ${PHP_CONTAINER_NAME}
+    restart: unless-stopped
+    tty: true
+    environment:
+      SERVICE_TAGS: dev
+      SERVICE_NAME: "${PHP_CONTAINER_NAME}_php_service"
+    ports:
+      - "${PHP_PORT}:9000"
+    depends_on:
+      - mysql_service
+    volumes:
+      - ${PHP_WEBAPP_DIR}:/var/www
+      - ./php/local.ini:/usr/local/etc/php/conf.d/local.ini
+    networks:
+      - default
+
+  #Nginx Service
+  nginx_service:
+    image: nginx:alpine
+    platform: linux/amd64
+    container_name: ${NGINX_CONTAINER_NAME}
+    restart: unless-stopped
+    tty: true
+    ports:
+      - "${NGINX_PORT}:80"
+      - "${NGINX_PORT_SSL}:443"
+    volumes:
+      - ${PHP_WEBAPP_DIR}:/var/www
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - php_service
+      - mysql_service
+    networks:
+      - default
+
+#Docker Networks
+networks:
+  default:
+    name: ${APP_NETWORK_NAME}
+    driver: bridge
+
+#Volumes
+volumes:
+  dbdata:
+    name: ${MYSQL_VOLUME_NAME}
+    driver: local
